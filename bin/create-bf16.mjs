@@ -3,7 +3,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildTemplateFiles, TEMPLATES } from '../src/templates.mjs';
+import {
+  buildTemplateFiles,
+  fetchCliManifest,
+  TEMPLATES,
+} from '../src/templates.mjs';
 
 export function parseCreateArgs(argv) {
   let targetDir = null;
@@ -29,7 +33,13 @@ export function parseCreateArgs(argv) {
   return { targetDir: targetDir || 'my-bf16-app', template, force, help };
 }
 
-export function scaffoldProject({ targetDir, template = 'ai-sdk', force = false, cwd = process.cwd() }) {
+export function scaffoldProject({
+  targetDir,
+  template = 'ai-sdk',
+  force = false,
+  cwd = process.cwd(),
+  manifest = null,
+}) {
   if (!TEMPLATES.includes(template)) {
     throw new Error(
       `Unknown template "${template}". Available templates: ${TEMPLATES.join(', ')}`
@@ -46,7 +56,7 @@ export function scaffoldProject({ targetDir, template = 'ai-sdk', force = false,
   }
 
   const projectName = path.basename(destDir);
-  const files = buildTemplateFiles({ projectName, template });
+  const files = buildTemplateFiles({ projectName, template, manifest });
   fs.mkdirSync(destDir, { recursive: true });
 
   const written = [];
@@ -79,14 +89,15 @@ Examples:
 `);
 }
 
-function main() {
+async function main() {
   const opts = parseCreateArgs(process.argv.slice(2));
   if (opts.help) {
     printHelp();
     return;
   }
 
-  const res = scaffoldProject(opts);
+  const manifest = await fetchCliManifest({ timeoutMs: 3000 });
+  const res = scaffoldProject({ ...opts, manifest });
   console.log(`\n✓ Created ${res.projectName} (${res.template}) in ${res.destDir}`);
   console.log(`  Files: ${res.written.join(', ')}\n`);
   console.log('Next steps:');
@@ -118,10 +129,8 @@ function isDirectExecution() {
 }
 
 if (isDirectExecution()) {
-  try {
-    main();
-  } catch (err) {
+  main().catch((err) => {
     console.error(`Error: ${err?.message || err}`);
     process.exit(1);
-  }
+  });
 }

@@ -1,15 +1,99 @@
 export const TEMPLATES = ['ai-sdk', 'node', 'nextjs'];
+export const DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash-uncensored';
+export const CLI_MANIFEST_URL = `${(
+  process.env.BF16_API_ORIGIN || 'https://api.bf16.ai'
+).replace(/\/+$/, '')}/v1/cli-manifest.json`;
 
-export function buildTemplateFiles({ projectName, template = 'ai-sdk' }) {
+const MANIFEST_TTL_MS = 5 * 60 * 1000;
+let cachedManifest = null;
+let cachedManifestAt = 0;
+
+export function clearCliManifestCache() {
+  cachedManifest = null;
+  cachedManifestAt = 0;
+}
+
+export async function fetchCliManifest({
+  timeoutMs = 3000,
+  forceRefresh = false,
+  url = CLI_MANIFEST_URL,
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  const now = Date.now();
+  if (!forceRefresh && cachedManifest && now - cachedManifestAt < MANIFEST_TTL_MS) {
+    return cachedManifest;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 3000));
+  try {
+    const res = await fetchImpl(url, {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (
+      !json ||
+      typeof json !== 'object' ||
+      typeof json.schema_version !== 'number' ||
+      !Array.isArray(json.models) ||
+      json.models.length === 0
+    ) {
+      return null;
+    }
+    cachedManifest = json;
+    cachedManifestAt = Date.now();
+    return json;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function buildAvailableModelComments(manifest) {
+  const concrete = Array.isArray(manifest?.models)
+    ? manifest.models.filter((m) => m && !m.is_router && m.id)
+    : [];
+  if (concrete.length === 0) {
+    return [
+      '# Available 1M-context models (see https://api.bf16.ai/v1/models):',
+      '#   deepseek/deepseek-v4.1-flash-uncensored ($0.24 in / $0.90 out)',
+      '#   zai-org/glm-5.3-uncensored ($1.35 in / $4.20 out)',
+      '#   moonshotai/kimi-k3.1-pro-uncensored ($1.95 in / $6.90 out)',
+      '#   qwen/qwen4-35b-a3b-uncensored ($0.058 in / $0.34 out)',
+    ].join('\n');
+  }
+  const lines = ['# Available 1M-context models (live from /v1/cli-manifest.json):'];
+  for (const m of concrete) {
+    const p = m.pricing_per_million;
+    const price =
+      p && typeof p.input === 'number' && typeof p.output === 'number'
+        ? ` ($${p.input} in / $${p.output} out)`
+        : '';
+    lines.push(`#   ${m.id}${price}`);
+  }
+  return lines.join('\n');
+}
+
+export function buildTemplateFiles({
+  projectName,
+  template = 'ai-sdk',
+  manifest = null,
+}) {
   const safeName = projectName
     .toLowerCase()
     .replace(/[^a-z0-9-_]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'bf16-app';
 
+  const defaultModel = manifest?.defaults?.flagship || DEFAULT_MODEL;
+  const modelComments = buildAvailableModelComments(manifest);
+
   const envExample = `# Get an API key ($0.20 starter credit, Zero Data Retention): https://bf16.ai/dashboard/keys
 # Or run: npx bf16ai login
 BF16_API_KEY=sk-bf16-v1-...
-BF16_MODEL=deepseek/deepseek-v4.1-flash-uncensored
+BF16_MODEL=${defaultModel}
+${modelComments}
 `;
 
   const gitignore = `node_modules/
@@ -38,7 +122,7 @@ dist/
         2
       )}\n`,
       'src/index.mjs': `const apiKey = process.env.BF16_API_KEY;
-const model = process.env.BF16_MODEL || 'deepseek/deepseek-v4.1-flash-uncensored';
+const model = process.env.BF16_MODEL || '${defaultModel}';
 
 if (!apiKey) {
   console.error('Missing BF16_API_KEY. Copy .env.example to .env and add your key from https://bf16.ai/dashboard/keys');
@@ -156,7 +240,7 @@ import { bf16 } from 'bf16-ai-sdk-provider';
 export async function POST(req: Request) {
   const { messages, model } = await req.json();
   const result = streamText({
-    model: bf16(model || process.env.BF16_MODEL || 'deepseek/deepseek-v4.1-flash-uncensored'),
+    model: bf16(model || process.env.BF16_MODEL || '${defaultModel}'),
     messages,
   });
   return result.toTextStreamResponse();
@@ -303,7 +387,7 @@ npm run dev
 import { bf16 } from 'bf16-ai-sdk-provider';
 
 const modelId =
-  process.env.BF16_MODEL || 'deepseek/deepseek-v4.1-flash-uncensored';
+  process.env.BF16_MODEL || '${defaultModel}';
 
 async function main() {
   if (!process.env.BF16_API_KEY) {
