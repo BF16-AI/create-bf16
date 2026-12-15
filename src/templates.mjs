@@ -9,7 +9,7 @@ export function buildTemplateFiles({ projectName, template = 'ai-sdk' }) {
   const envExample = `# Get an API key ($0.20 starter credit, Zero Data Retention): https://bf16.ai/dashboard/keys
 # Or run: npx bf16ai login
 BF16_API_KEY=sk-bf16-v1-...
-BF16_MODEL=deepseek/deepseek-v4.1-flash-uncensored-fast
+BF16_MODEL=deepseek/deepseek-v4.1-flash-uncensored
 `;
 
   const gitignore = `node_modules/
@@ -38,7 +38,7 @@ dist/
         2
       )}\n`,
       'src/index.mjs': `const apiKey = process.env.BF16_API_KEY;
-const model = process.env.BF16_MODEL || 'deepseek/deepseek-v4.1-flash-uncensored-fast';
+const model = process.env.BF16_MODEL || 'deepseek/deepseek-v4.1-flash-uncensored';
 
 if (!apiKey) {
   console.error('Missing BF16_API_KEY. Copy .env.example to .env and add your key from https://bf16.ai/dashboard/keys');
@@ -156,7 +156,7 @@ import { bf16 } from 'bf16-ai-sdk-provider';
 export async function POST(req: Request) {
   const { messages, model } = await req.json();
   const result = streamText({
-    model: bf16(model || process.env.BF16_MODEL || 'deepseek/deepseek-v4.1-flash-uncensored-fast'),
+    model: bf16(model || process.env.BF16_MODEL || 'deepseek/deepseek-v4.1-flash-uncensored'),
     messages,
   });
   return result.toTextStreamResponse();
@@ -303,7 +303,7 @@ npm run dev
 import { bf16 } from 'bf16-ai-sdk-provider';
 
 const modelId =
-  process.env.BF16_MODEL || 'deepseek/deepseek-v4.1-flash-uncensored-fast';
+  process.env.BF16_MODEL || 'deepseek/deepseek-v4.1-flash-uncensored';
 
 async function main() {
   if (!process.env.BF16_API_KEY) {
