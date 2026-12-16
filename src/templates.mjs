@@ -58,8 +58,10 @@ function buildAvailableModelComments(manifest) {
   if (concrete.length === 0) {
     return [
       '# Available 1M-context models (see https://api.bf16.ai/v1/models):',
-      '#   deepseek/deepseek-v4.1-flash-uncensored ($0.24 in / $0.90 out)',
+      '#   deepseek/deepseek-v4.1-flash-uncensored (1214, $0.24 in / $0.90 out)',
+      '#   deepseek/deepseek-v4.1-flash-uncensored-fast (1214 Fast, ~200+ tok/s, $0.28 in / $1.12 out)',
       '#   zai-org/glm-5.3-uncensored ($1.35 in / $4.20 out)',
+      '#   zai-org/glm-5.3-flash-uncensored ($0.30 in / $1.12 out)',
       '#   moonshotai/kimi-k3.1-pro-uncensored ($1.95 in / $6.90 out)',
       '#   qwen/qwen4-35b-a3b-uncensored ($0.058 in / $0.34 out)',
     ].join('\n');
