@@ -92,7 +92,8 @@ export function buildTemplateFiles({
   const defaultModel = manifest?.defaults?.flagship || DEFAULT_MODEL;
   const modelComments = buildAvailableModelComments(manifest);
 
-  const envExample = `# Get an API key ($0.20 starter credit, Zero Data Retention): https://bf16.ai/dashboard/keys
+  const envExample = `# Get an API key (Zero Data Retention): https://bf16.ai/dashboard/keys
+# Eligible new accounts get $0.20 in trial credit.
 # Or run: npx bf16ai login
 BF16_API_KEY=sk-bf16-v1-...
 BF16_MODEL=${defaultModel}
