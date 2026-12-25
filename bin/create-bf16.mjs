@@ -112,7 +112,7 @@ async function main() {
     console.log('  cp .env.example .env');
     console.log('  npm install && npm run dev');
   }
-  console.log('\nGet an API key ($0.20 starter credit): https://bf16.ai/dashboard/keys');
+  console.log('\nGet an API key ($0.20 in trial credit for eligible new accounts): https://bf16.ai/dashboard/keys');
   console.log('Or run coding agents right now: npx bf16ai claude\n');
 }
 
