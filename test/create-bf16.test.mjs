@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import {
   clearCliManifestCache,
   DEFAULT_MODEL,
   fetchCliManifest,
+  jsString,
   TEMPLATES,
 } from '../src/templates.mjs';
 
@@ -92,4 +94,48 @@ test('hydrates live flagship model and model comments across all 3 templates fro
   });
   assert.match(fallbackFiles['.env.example'], new RegExp(`BF16_MODEL=${DEFAULT_MODEL}`));
   clearCliManifestCache();
+});
+
+const BAD_MODEL_IDS = [
+  "x'; console.log('INJECTED'); '",
+  "x'\n+ console.log('INJECTED') + '",
+  'x\nINJECTED=1',
+  '$(echo INJECTED)',
+  'x`echo INJECTED`',
+  'x INJECTED',
+  '--INJECTED',
+  `INJECTED/${'x'.repeat(128)}`,
+  ['INJECTED'],
+  { a: 'INJECTED' },
+  42,
+  '',
+];
+
+test('model IDs with unexpected characters leave no trace in any template', () => {
+  for (const id of BAD_MODEL_IDS) {
+    const model = { id, pricing_per_million: { input: 1, output: 2 } };
+    const good = { id: 'acme/v9', pricing_per_million: { input: 'INJECTED' } };
+    for (const template of TEMPLATES) {
+      const build = (manifest) =>
+        buildTemplateFiles({ projectName: 'demo', template, manifest });
+      const defaults = { flagship: id };
+      assert.deepEqual(build({ defaults, models: [model] }), build(null));
+      const files = build({ defaults, models: [model, good, null] });
+      assert.equal(JSON.stringify(files).includes('INJECTED'), false);
+      assert.match(files['.env.example'], /^#   acme\/v9$/m);
+      assert.ok(files['.env.example'].includes(`\nBF16_MODEL=${DEFAULT_MODEL}\n`));
+    }
+  }
+});
+
+test('jsString keeps plain IDs as they are and escapes everything else', () => {
+  assert.equal(jsString(DEFAULT_MODEL), `'${DEFAULT_MODEL}'`);
+  for (const value of ["a'b", 'a"b', 'a\\', "\\'", 'a\nb\r\u2028', '${x}`']) {
+    const res = spawnSync(
+      process.execPath,
+      ['-e', `process.stdout.write(${jsString(value)})`],
+      { encoding: 'utf8' }
+    );
+    assert.equal(res.stdout, value);
+  }
 });
