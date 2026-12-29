@@ -51,9 +51,21 @@ export async function fetchCliManifest({
   }
 }
 
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+
+/** Model IDs end up in generated source and .env files, so odd ones are dropped. */
+function isModelId(value) {
+  return typeof value === 'string' && MODEL_ID.test(value);
+}
+
+/** A single-quoted string for generated JavaScript and TypeScript. */
+export function jsString(value) {
+  return `'${JSON.stringify(value).slice(1, -1).replace(/'/g, "\\'")}'`;
+}
+
 function buildAvailableModelComments(manifest) {
   const concrete = Array.isArray(manifest?.models)
-    ? manifest.models.filter((m) => m && !m.is_router && m.id)
+    ? manifest.models.filter((m) => isModelId(m?.id) && !m.is_router)
     : [];
   if (concrete.length === 0) {
     return [
@@ -89,7 +101,8 @@ export function buildTemplateFiles({
     .replace(/[^a-z0-9-_]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'bf16-app';
 
-  const defaultModel = manifest?.defaults?.flagship || DEFAULT_MODEL;
+  const flagship = manifest?.defaults?.flagship;
+  const defaultModel = isModelId(flagship) ? flagship : DEFAULT_MODEL;
   const modelComments = buildAvailableModelComments(manifest);
 
   const envExample = `# Get an API key (Zero Data Retention): https://bf16.ai/dashboard/keys
@@ -126,7 +139,7 @@ dist/
         2
       )}\n`,
       'src/index.mjs': `const apiKey = process.env.BF16_API_KEY;
-const model = process.env.BF16_MODEL || '${defaultModel}';
+const model = process.env.BF16_MODEL || ${jsString(defaultModel)};
 
 if (!apiKey) {
   console.error('Missing BF16_API_KEY. Copy .env.example to .env and add your key from https://bf16.ai/dashboard/keys');
@@ -244,7 +257,7 @@ import { bf16 } from 'bf16-ai-sdk-provider';
 export async function POST(req: Request) {
   const { messages, model } = await req.json();
   const result = streamText({
-    model: bf16(model || process.env.BF16_MODEL || '${defaultModel}'),
+    model: bf16(model || process.env.BF16_MODEL || ${jsString(defaultModel)}),
     messages,
   });
   return result.toTextStreamResponse();
@@ -391,7 +404,7 @@ npm run dev
 import { bf16 } from 'bf16-ai-sdk-provider';
 
 const modelId =
-  process.env.BF16_MODEL || '${defaultModel}';
+  process.env.BF16_MODEL || ${jsString(defaultModel)};
 
 async function main() {
   if (!process.env.BF16_API_KEY) {
